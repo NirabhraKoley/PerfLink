@@ -77,14 +77,13 @@ from extras import Media, Volume, load_config, save_config
 from weather import Weather
 from self_update import SelfUpdate
 from devices import ALLOWED, BLOCKED, Devices, device_id, device_name
-from tailscale import Tailscale
 import webapp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.join(HERE, "bin")
 WS_PORT = 47800
 DISCOVERY_PORT = 47801
-VERSION = "1.29"
+VERSION = "1.30"
 
 # Processes that present frames but are never "the game"
 IGNORED_APPS = {
@@ -310,9 +309,6 @@ class Network:
         self.prev_t = time.monotonic()
         self.pings: collections.deque = collections.deque(maxlen=20)  # ms or None (lost)
         self.iface, self.local_ip = self._primary_iface()
-        if os.environ.get("PERFLINK_TEST_LOCAL_IP"):   # testing: report another home address
-            self.local_ip = os.environ["PERFLINK_TEST_LOCAL_IP"]
-        self.tailscale = Tailscale()   # the PC's Tailscale address, for the phone when it's away from home
         threading.Thread(target=self._ping_loop, daemon=True).start()
 
     @staticmethod
@@ -368,7 +364,6 @@ class Network:
             "ping_host": self.ping_host,
             "interface": self.iface,
             "local_ip": self.local_ip,
-            "tailscale_ip": self.tailscale.current_ip(),
             "link_mbps": link,
             "connections": len(psutil.net_connections(kind="inet")) if hasattr(psutil, "net_connections") else None,
         }
@@ -810,9 +805,6 @@ async def main() -> None:
                                    enabled=agent.config.get("auto_update", True) is not False)
         agent.tray.on_check_update = lambda: agent.updater.check_now(manual=True)
         agent.tray.on_update_now = agent.updater.open_update_window
-        # Tailscale (away from home): keep its network Private so phones can reach PerfLink through it
-        agent.net.tailscale = Tailscale(notify=lambda title, text: agent.tray.notify(title, text) if agent.tray else None,
-                                        manage_firewall=True)
         agent.tray.get_update = agent.updater.available   # "! Update now" in light blue when one is out
         # tray menu: Allowed phones / Blocked phones
         agent.tray.get_devices = agent.devices.listing

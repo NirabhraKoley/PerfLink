@@ -156,7 +156,7 @@ private fun ClockBlock(state: UiState, s: Stats, modifier: Modifier, onWeather: 
             // how this phone reaches the PC: USB (the adb tunnel to 127.0.0.1) or Wi-Fi
             state.target?.let { url ->
                 Spacer(Modifier.width(10.dp))
-                LinkChip(linkKindOf(url))
+                LinkChip(usb = Regex("""//(127\.0\.0\.1|localhost)(:|/|$)""").containsMatchIn(url))
             }
             // this app's version (it updates itself from GitHub)
             val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -687,8 +687,7 @@ private fun phoneBattery(): Pair<Int, Boolean>? {
 
 /** "USB" with a plug or "Wi-Fi" with signal arcs: how the phone is connected to the PC. */
 @Composable
-private fun LinkChip(kind: String) {
-    val usb = kind == "usb"
+private fun LinkChip(usb: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.width(13.dp).height(11.dp)) {
             val c = Palette.dim
@@ -710,8 +709,7 @@ private fun LinkChip(kind: String) {
             }
         }
         Spacer(Modifier.width(4.dp))
-        Text(when (kind) { "usb" -> "USB"; "tailscale" -> "Tailscale"; else -> "Wi-Fi" }, color = Palette.dim,
-            fontSize = 11.sp, maxLines = 1)
+        Text(if (usb) "USB" else "Wi-Fi", color = Palette.dim, fontSize = 11.sp, maxLines = 1)
     }
 }
 

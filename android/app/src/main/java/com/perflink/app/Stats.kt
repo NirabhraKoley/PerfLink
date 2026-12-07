@@ -57,8 +57,6 @@ data class Net(
     val totalSentMb: Double?, val pingMs: Double?, val pingAvgMs: Double?,
     val jitterMs: Double?, val packetLossPct: Double?, val pingHost: String?,
     val iface: String?, val localIp: String?, val linkMbps: Double?, val connections: Double?,
-    /** The PC's Tailscale address (100.x.y.z), when Tailscale runs on it: the way in from other networks. */
-    val tailscaleIp: String? = null,
 )
 
 data class Media(
@@ -324,7 +322,7 @@ fun parseStats(text: String): Stats? = try {
             net = Net(n.d("download_bps"), n.d("upload_bps"), n.d("total_recv_mb"),
                 n.d("total_sent_mb"), n.d("ping_ms"), n.d("ping_avg_ms"), n.d("jitter_ms"),
                 n.d("packet_loss_pct"), n.s("ping_host"), n.s("interface"), n.s("local_ip"),
-                n.d("link_mbps"), n.d("connections"), n.s("tailscale_ip")),
+                n.d("link_mbps"), n.d("connections")),
             errors = o.optJSONArray("errors")?.let { a -> (0 until a.length()).map { a.optString(it) } }
                 ?: emptyList(),
             media = o.optJSONObject("media")?.let { m ->
