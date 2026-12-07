@@ -171,8 +171,14 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         val url = if (host.contains(":")) "ws://$host" else "ws://$host:$WS_PORT"
         prefs.edit().putString("last_ip", host).apply()
         wantConnected = true
-        // the two ways to reach this PC: the USB tunnel (127.0.0.1) and its Wi-Fi / LAN address
-        if (isUsbUrl(url)) { usbUrl = url; wifiUrl = null } else { wifiUrl = url; usbUrl = null }
+        // the ways to reach this PC: the USB tunnel (127.0.0.1), its home Wi-Fi / LAN address, and its
+        // Tailscale address (from any network; remembered from earlier visits)
+        when (linkKindOf(url)) {
+            "usb" -> { usbUrl = url; wifiUrl = null }
+            "tailscale" -> { remoteUrl = url; usbUrl = null; wifiUrl = null }
+            else -> { wifiUrl = url; usbUrl = null }
+        }
+        if (remoteUrl == null) remoteUrl = prefs.getString("remote_url", null)
         _state.update {
             it.copy(conn = Conn.Connecting, target = url, error = null, lastIp = host,
                 history = History(), stats = null, auth = null, refused = null)
@@ -191,17 +197,43 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
     // app was started over USB.
     @Volatile private var usbUrl: String? = null
     @Volatile private var wifiUrl: String? = null
+    /** Through Tailscale: works when the phone is on another network (mobile data, office Wi-Fi...). */
+    @Volatile private var remoteUrl: String? = null
 
-    private fun isUsbUrl(u: String) = Regex("""//(127\.0\.0\.1|localhost)(:|/|$)""").containsMatchIn(u)
+    private fun isUsbUrl(u: String) = linkKindOf(u) == "usb"
     private fun portOf(u: String) = Regex(""":(\d+)(/|$)""").find(u.removePrefix("ws://"))?.groupValues?.get(1) ?: "$WS_PORT"
 
-    /** The way to try after [failed] didn't work: the other one, when it's known. */
-    private fun nextUrl(failed: String): String =
-        (if (isUsbUrl(failed)) wifiUrl else usbUrl)?.takeIf { it != failed } ?: failed
+    /** The ways to this PC, best first: USB, home Wi-Fi, Tailscale. */
+    private fun routes(): List<String> = listOfNotNull(usbUrl, wifiUrl, remoteUrl).distinct()
+
+    /** The way to try after [failed] didn't work: the next one in [routes], round and round. */
+    private fun nextUrl(failed: String): String {
+        val r = routes()
+        if (r.isEmpty()) return failed
+        val i = r.indexOf(failed)
+        return if (i < 0) r.first() else r[(i + 1) % r.size]
+    }
 
     private fun learnRoutes(url: String, s: Stats) {
-        if (isUsbUrl(url)) s.net.localIp?.takeIf { it.isNotBlank() }?.let { wifiUrl = "ws://$it:${portOf(url)}" }
-        else if (usbUrl == null) usbUrl = "ws://127.0.0.1:${portOf(url)}"
+        val port = portOf(url)
+        if (usbUrl == null) usbUrl = "ws://127.0.0.1:$port"
+        s.net.localIp?.takeIf { it.isNotBlank() }?.let { wifiUrl = "ws://$it:$port" }
+        s.net.tailscaleIp?.takeIf { it.isNotBlank() }?.let { ip ->
+            val r = "ws://$ip:$port"
+            if (r != remoteUrl) {
+                remoteUrl = r
+                prefs.edit().putString("remote_url", r).apply()   // for next time the app starts away from home
+            }
+        }
+    }
+
+    /** True when something answers at [url]'s address and port (a quick check, no PerfLink handshake). */
+    private suspend fun reachable(url: String, timeoutMs: Int): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val host = url.removePrefix("ws://").substringBefore(":")
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, portOf(url).toInt()), timeoutMs) }
+            true
+        }.getOrDefault(false)
     }
     private var watchdogJob: Job? = null
 
@@ -221,11 +253,19 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
                 delay(2000)
                 val url = currentUrl ?: continue
                 if (!wantConnected) continue
-                // On Wi-Fi with the cable plugged in again: switch back to USB (faster, steadier)
-                val usb = usbUrl
-                if (++tick % 5 == 0 && !isUsbUrl(url) && usb != null && _state.value.conn == Conn.Connected && usbTunnelUp(usb)) {
-                    open(usb)
-                    continue
+                // Every 10 s, move to a better way when it's back: the cable plugged in again (USB), or
+                // home again (Wi-Fi instead of Tailscale)
+                if (++tick % 5 == 0 && _state.value.conn == Conn.Connected) {
+                    val usb = usbUrl
+                    val home = wifiUrl
+                    if (!isUsbUrl(url) && usb != null && usbTunnelUp(usb)) {
+                        open(usb)
+                        continue
+                    }
+                    if (linkKindOf(url) == "tailscale" && home != null && home != url && reachable(home, 700)) {
+                        open(home)
+                        continue
+                    }
                 }
                 if (System.currentTimeMillis() - lastMessageAt > 8000) {
                     _state.update { it.copy(conn = Conn.Reconnecting, error = "No data from the PC, retrying") }
@@ -517,3 +557,11 @@ private fun History.push(s: Stats) = History(
     ping = ping.add(s.net.pingMs),
     ram = ram.add(s.ram.util),
 )
+
+/** How a PerfLink address reaches the PC: "usb" (the cable's tunnel), "tailscale" (100.64.0.0/10) or "wifi". */
+fun linkKindOf(url: String): String {
+    val host = url.removePrefix("ws://").removePrefix("//").substringBefore("/").substringBefore(":")
+    if (host == "127.0.0.1" || host == "localhost") return "usb"
+    val p = host.split(".").mapNotNull { it.toIntOrNull() }
+    return if (p.size == 4 && p[0] == 100 && p[1] in 64..127) "tailscale" else "wifi"
+}

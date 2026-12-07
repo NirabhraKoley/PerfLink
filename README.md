@@ -57,6 +57,16 @@ Turn the iPhone sideways for the full landscape layout; it also works upright.
 - To keep the screen on while it's on a stand: **Settings → Display & Brightness → Auto-Lock → Never** (iOS doesn't let web apps keep the screen awake over plain http).
 - It also works in any browser on the same network (a tablet, a laptop, an Android phone without the app).
 
+## Away from home (Tailscale)
+
+PerfLink also works when the phone and the PC are on **different networks**: the phone on mobile data or at the office, the PC at home. It uses [Tailscale](https://tailscale.com), a free app that links your own devices privately; nothing on your PC is opened to the internet.
+
+1. Install **Tailscale** on the PC (tailscale.com/download) and on the phone (Play Store), and sign in with the **same account** on both.
+2. Open PerfLink once at home: the phone learns the PC's Tailscale address (100.x.x.x).
+3. That's it. Away from home PerfLink connects through Tailscale by itself, and back home it moves to Wi-Fi or USB again. Home shows **USB**, **Wi-Fi** or **Tailscale**.
+
+PerfLink marks the Tailscale network *Private* in Windows so the phone can get through (Tailscale only connects your own signed-in devices). A new phone still needs your **Allow** on the PC. You can also type the PC's Tailscale address in the app's PC list.
+
 ## Requirements
 
 - **PC:** Windows 10 or 11, [Python 3.10+](https://www.python.org/downloads/) (tick *Add python.exe to PATH*).
@@ -199,6 +209,7 @@ All releases are on the [Releases page](https://github.com/NirabhraKoley/PerfLin
 
 | Version | Date | What changed |
 |---|---|---|
+| **1.29** | 8 Dec 2026 | **Works from other networks (Tailscale).** The PC sends its Tailscale address; the phone remembers it and switches between USB, home Wi-Fi and Tailscale by itself (Home shows which). PerfLink marks the Tailscale network Private so phones get through. |
 | **1.28** | 26 Nov 2026 | When a new version is out, the PC tray menu shows **"! Update now (PowerShell)"** in light blue, and hovering over it says *"New update arrived: PerfLink x.y"*. |
 | **1.27** | 26 Nov 2026 | **PerfLink on iPhone and iPad.** The PC now also serves PerfLink as a web app: open `http://<PC address>:47800` in Safari, click **Allow** on the PC, then *Share → Add to Home Screen* to get an app icon. Home, Performance, Overlay, Remote (touchpad + keyboard), Launcher, Processes and Weather. Works in any browser on the same Wi-Fi. Also: an **AMOLED screensaver** (black screen, big clock and date that drifts every minute; tap to return) and a **dark / light theme** button, both in the top bar of every page. |
 | **1.26** | 26 Nov 2026 | PC update checks **every 2 hours** (was 6): a PC that was off, or an update that failed, catches up within 2 hours. New tray item **Update now (PowerShell)** opens PowerShell and runs the install command, to update by hand and watch it. |

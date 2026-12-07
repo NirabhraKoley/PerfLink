@@ -66,4 +66,18 @@ class StatsTest {
         assertEquals("🖥️ PC", pcKindLabel("PC"))
         assertEquals("🖥️ PC", pcKindLabel(""))
     }
+
+    @Test fun linkKinds() {
+        assertEquals("usb", linkKindOf("ws://127.0.0.1:47800"))
+        assertEquals("wifi", linkKindOf("ws://192.168.1.6:47800"))
+        assertEquals("tailscale", linkKindOf("ws://100.101.102.103:47800"))
+        assertEquals("tailscale", linkKindOf("ws://100.64.0.1:47800"))
+        assertEquals("wifi", linkKindOf("ws://100.128.0.1:47800"))   // outside Tailscale's range
+    }
+
+    @Test fun parsesTailscaleAddress() {
+        val s = parseStats("""{"type":"stats","net":{"local_ip":"192.168.1.6","tailscale_ip":"100.90.1.2"}}""")!!
+        assertEquals("100.90.1.2", s.net.tailscaleIp)
+        assertNull(parseStats("""{"type":"stats","net":{}}""")!!.net.tailscaleIp)
+    }
 }

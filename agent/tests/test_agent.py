@@ -287,6 +287,33 @@ class UpdateBadgeTests(unittest.TestCase):
         self.assertIsNone(u.available())
 
 
+class TailscaleTests(unittest.TestCase):
+    def _addr(self, ip, fam=None):
+        import socket
+        return types.SimpleNamespace(family=fam or socket.AF_INET, address=ip)
+
+    def test_finds_tailscale_address(self):
+        import tailscale as ts
+        addrs = {"Ethernet": [self._addr("192.168.1.6")], "Tailscale": [self._addr("100.101.102.103")],
+                 "Loopback": [self._addr("127.0.0.1")]}
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PERFLINK_TEST_TAILSCALE_IP", None)
+            self.assertEqual(ts.find_ip(addrs), "100.101.102.103")
+            self.assertIsNone(ts.find_ip({"Ethernet": [self._addr("192.168.1.6")]}))    # no Tailscale
+            self.assertIsNone(ts.find_ip({"x": [self._addr("100.128.0.1")]}))           # outside 100.64/10
+
+    def test_prefers_the_tailscale_adapter(self):
+        import tailscale as ts
+        os.environ.pop("PERFLINK_TEST_TAILSCALE_IP", None)
+        addrs = {"Other VPN": [self._addr("100.70.0.9")], "Tailscale": [self._addr("100.99.1.2")]}
+        self.assertEqual(ts.find_ip(addrs), "100.99.1.2")
+
+    def test_test_override(self):
+        import tailscale as ts
+        with mock.patch.dict(os.environ, {"PERFLINK_TEST_TAILSCALE_IP": "192.168.1.6"}):
+            self.assertEqual(ts.find_ip({}), "192.168.1.6")
+
+
 if __name__ == "__main__":
     unittest.main()
 
